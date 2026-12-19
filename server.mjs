@@ -69,8 +69,16 @@ const id = m.Schema.Types.ObjectId,
     ),
   );
 await Place.init();
-if (env.SEED !== "false" && !(await Place.exists({})))
-  await Place.insertMany(seed);
+if (env.SEED !== "false")
+  await Place.bulkWrite(
+    seed.map((place) => ({
+      updateOne: {
+        filter: { sample: true, name: place.name, address: place.address },
+        update: { $setOnInsert: place },
+        upsert: true,
+      },
+    })),
+  );
 if (env.ADMIN_EMAIL && env.ADMIN_PASSWORD && env.ADMIN_PASSWORD.length >= 12)
   await User.updateOne(
     { email: env.ADMIN_EMAIL.toLowerCase() },

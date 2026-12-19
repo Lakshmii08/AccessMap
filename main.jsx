@@ -50,7 +50,16 @@ const icons = [
   levels = ["Accessible", "Partial", "Inaccessible"],
   level = (s) => (s >= 80 ? 0 : s >= 40 ? 1 : 2),
   colors = ["#008464", "#be7100", "#d84748"],
-  coord = (p) => p.location.coordinates.slice().reverse();
+  coord = (p) => p.location.coordinates.slice().reverse(),
+  locations = [
+    { name: "New York, NY", center: [40.752, -73.984], zoom: 14 },
+    { name: "New Delhi, India", center: [28.6129, 77.2295], zoom: 13 },
+    { name: "Bengaluru, India", center: [12.9763, 77.5929], zoom: 13 },
+    { name: "London, United Kingdom", center: [51.5194, -0.127], zoom: 13 },
+    { name: "Tokyo, Japan", center: [35.6812, 139.7671], zoom: 13 },
+    { name: "Dubai, UAE", center: [25.1985, 55.2796], zoom: 13 },
+    { name: "Sydney, Australia", center: [-33.8568, 151.2153], zoom: 13 },
+  ];
 let map, markers, position, pick, afterLogin;
 const home = () => {
   map.setView([40.752, -73.984], 14, { animate: false });
@@ -68,6 +77,7 @@ function App() {
     [needs, requireF] = state([]),
     [f, change] = state([]),
     [point, loc] = state(null),
+    [city, setCity] = state("New York, NY"),
     [near, setNear] = state(null),
     [msg, toast] = state(""),
     [mobile, toggle] = state(false),
@@ -145,6 +155,13 @@ function App() {
     requireF([]);
     setNear(null);
     run(() => refresh(null));
+  }
+  function chooseLocation(location) {
+    setCity(location.name);
+    reset();
+    map.setView(location.center, location.zoom, { animate: false });
+    if (innerWidth > 760) map.panBy([-205, 0], { animate: false });
+    show("");
   }
   function report() {
     auth(() => {
@@ -363,7 +380,7 @@ function App() {
                         go(s);
                         reset();
                       })
-                    : (go(s), reset(), home())
+                    : (go(s), reset(), setCity("New York, NY"), home())
               }
             >
               <I />
@@ -390,7 +407,7 @@ function App() {
             <h1>{tab === "Explore" ? "Explore places" : "Saved places"}</h1>
             <button className="city" onClick={() => show("Location")}>
               <MapPin size={16} />
-              {near ? "Within 2 km" : "New York, NY"}
+              {near ? "Within 2 km" : city}
               <ChevronDown size={15} />
             </button>
             <div className="flex gap-2 w-full">
@@ -561,20 +578,22 @@ function App() {
           )}
           {modal === "Location" && (
             <>
-              <button
-                className="row"
-                onClick={() => {
-                  reset();
-                  home();
-                  show("");
-                }}
-              >
-                New York, NY
-              </button>
+              {locations.map((location) => (
+                <button
+                  className="row"
+                  key={location.name}
+                  onClick={() => chooseLocation(location)}
+                >
+                  {location.name}
+                </button>
+              ))}
               <button className="row" onClick={() => locate(true)}>
                 Near me · within 2 km
               </button>
-              <p>Search any reported city using the address search.</p>
+              <p>
+                Search any reported city using the address search. Sample
+                accessibility information is illustrative and unverified.
+              </p>
             </>
           )}
           {modal === "Filters" && (

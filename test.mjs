@@ -1,32 +1,43 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { MongoMemoryServer } from "mongodb-memory-server-core";
 import { score } from "./shared.mjs";
+import seed from "./seed.mjs";
 assert.equal(score([0, 1, 2]), 70);
 assert.equal(score([0, 1, 2, 3, 4, 5]), 100);
 const creds = { email: "mod@example.org", password: "test-strong-123" };
-const child = spawn(process.execPath, ["server.mjs"], {
-  env: {
-    ...process.env,
-    MONGODB_URI: "",
-    CLOUDINARY_URL: "",
-    DATA_DIR: mkdtempSync(join(tmpdir(), "access-test-")),
-    PORT: 3321,
-    ADMIN_EMAIL: creds.email,
-    ADMIN_PASSWORD: creds.password,
-    SEED: "false",
-  },
-  stdio: ["ignore", "pipe", "inherit"],
-});
-try {
+const mongo = await MongoMemoryServer.create();
+const mongoUri = mongo.getUri("accessmap-test");
+async function startServer(seedEnabled) {
+  const child = spawn(process.execPath, ["server.mjs"], {
+    env: {
+      ...process.env,
+      MONGODB_URI: mongoUri,
+      CLOUDINARY_URL: "",
+      PORT: 3321,
+      ADMIN_EMAIL: creds.email,
+      ADMIN_PASSWORD: creds.password,
+      SEED: seedEnabled ? "true" : "false",
+    },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
   await new Promise((ok, no) => {
     child.stdout.on("data", (d) => {
       if (String(d).includes("ready")) ok();
     });
-    child.on("exit", no);
+    child.on("error", no);
+    child.on("exit", (code) => no(new Error("Server exited with " + code)));
   });
+  return child;
+}
+async function stopServer(child) {
+  const stopped = new Promise((ok) => child.once("exit", ok));
+  child.kill();
+  await stopped;
+}
+let child;
+try {
+  child = await startServer(false);
   let token = "";
   async function call(path, data, status = 200) {
     const r = await fetch("http://localhost:3321/api/" + path, {
@@ -71,7 +82,34 @@ try {
   assert.ok((await call("places")).places[0].verified);
   await call(base + "delete", {});
   assert.equal((await call("places")).places.length, 0);
+
+  const persistent = await call("places", {
+    name: "Community Garden",
+    category: "Parks",
+    address: "Queens, New York",
+    lat: 40.75,
+    lng: -73.98,
+    facilities: [0],
+  });
+  await stopServer(child);
+  token = "";
+  child = await startServer(true);
+  let places = await call("places");
+  assert.equal(places.places.filter((p) => p.sample).length, seed.length);
+  assert.ok(
+    places.places.some((p) => p._id === persistent._id),
+    JSON.stringify({
+      savedId: persistent._id,
+      placeIds: places.places.map((p) => [p._id, p.name, p.sample]),
+    }),
+  );
+  await stopServer(child);
+  child = await startServer(true);
+  places = await call("places");
+  assert.equal(places.places.filter((p) => p.sample).length, seed.length);
+  assert.ok(places.places.some((p) => p._id === persistent._id));
   console.log("API and scoring checks passed");
 } finally {
-  child.kill();
+  if (child?.exitCode === null) await stopServer(child);
+  await mongo.stop();
 }
