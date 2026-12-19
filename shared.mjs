@@ -1,0 +1,21 @@
+export const facilities = [
+    "Wheelchair ramp",
+    "Wheelchair-accessible entrance",
+    "Accessible washroom",
+    "Step-free access between floors",
+    "Accessible parking",
+    "Accessible signage",
+  ],
+  weights = [25, 25, 20, 15, 10, 5],
+  score = (f) => weights.reduce((s, w, i) => s + (f.includes(i) ? w : 0), 0),
+  categories = [
+    "All places",
+    "Cafés",
+    "Parks",
+    "Hospitals",
+    "Malls",
+    "Libraries",
+    "Museums",
+    "Restaurants",
+    "Other",
+  ];

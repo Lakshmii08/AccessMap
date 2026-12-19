@@ -1,0 +1,8 @@
+node_modules/
+dist/
+work/
+database/
+data/
+.env
+attachments/
+*.zip
